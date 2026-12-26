@@ -194,4 +194,70 @@ object NetworkUtils {
         val decoded = decodeShortCodeToIp(input) ?: return null
         return JoinEndpoint(decoded, NetworkConstants.PORT)
     }
+
+    /**
+     * Broadcasts a UDP discovery query on the local Wi-Fi / Hotspot subnet so a guest can find
+     * the host automatically without typing an IP address. Returns null if no host responds.
+     */
+    fun discoverHostOnLan(timeoutMs: Long = 2200L): JoinEndpoint? {
+        var socket: java.net.DatagramSocket? = null
+        try {
+            socket = java.net.DatagramSocket()
+            socket.broadcast = true
+            socket.soTimeout = 700
+            val queryBytes = NetworkConstants.DISCOVERY_QUERY.toByteArray(Charsets.UTF_8)
+
+            val targets = linkedSetOf("255.255.255.255")
+            for (localIp in detectLanIpv4Addresses()) {
+                val bytes = parseIpv4Bytes(localIp) ?: continue
+                targets.add("${bytes[0]}.${bytes[1]}.${bytes[2]}.255")
+                // On mobile hotspots, the host is often the .1 gateway of the guest's subnet
+                if (bytes[3] != 1) {
+                    targets.add("${bytes[0]}.${bytes[1]}.${bytes[2]}.1")
+                }
+            }
+
+            val deadline = System.currentTimeMillis() + timeoutMs
+            val buf = ByteArray(256)
+            while (System.currentTimeMillis() < deadline) {
+                for (target in targets) {
+                    try {
+                        val addr = java.net.InetAddress.getByName(target)
+                        socket.send(
+                            java.net.DatagramPacket(
+                                queryBytes,
+                                queryBytes.size,
+                                addr,
+                                NetworkConstants.DISCOVERY_PORT
+                            )
+                        )
+                    } catch (_: Exception) {
+                    }
+                }
+                try {
+                    val reply = java.net.DatagramPacket(buf, buf.size)
+                    socket.receive(reply)
+                    val text = String(reply.data, 0, reply.length, Charsets.UTF_8).trim()
+                    if (text.startsWith("${NetworkConstants.DISCOVERY_REPLY}|")) {
+                        val parts = text.split("|")
+                        val ip = parts.getOrNull(1)?.trim().orEmpty().ifBlank { reply.address.hostAddress.orEmpty() }
+                        val port = parts.getOrNull(2)?.trim()?.toIntOrNull() ?: NetworkConstants.PORT
+                        val roomId = parts.getOrNull(3)?.trim().orEmpty()
+                        if (parseIpv4Bytes(ip) != null && port in 1..65535) {
+                            return JoinEndpoint(ip, port, roomId)
+                        }
+                    }
+                } catch (_: java.net.SocketTimeoutException) {
+                } catch (_: Exception) {
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
+            try {
+                socket?.close()
+            } catch (_: Exception) {
+            }
+        }
+        return null
+    }
 }

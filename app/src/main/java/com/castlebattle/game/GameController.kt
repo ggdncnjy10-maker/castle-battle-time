@@ -280,6 +280,29 @@ class GameController(context: Context) {
         )
     }
 
+    fun autoDiscoverAndJoin() {
+        if (isJoining.value) return
+        joinErrorText.value = ""
+        isJoining.value = true
+        Thread({
+            val found = NetworkUtils.discoverHostOnLan(timeoutMs = 2600L)
+            mainHandler.post {
+                if (!showJoinDialog.value && uiState.value.mode == AppMode.MENU) {
+                    isJoining.value = false
+                    return@post
+                }
+                if (found != null) {
+                    joinInputText.value = found.hostIp
+                    isJoining.value = false
+                    joinByRawInput("${found.hostIp}:${found.port}")
+                } else {
+                    isJoining.value = false
+                    joinErrorText.value = "لم يُعثر على غرفة تلقائيًا. تأكد أن الجوالين على نفس الشبكة أو نقطة الاتصال، أو امسح QR / أدخل IP يدويًا."
+                }
+            }
+        }, "CastleLanDiscover").start()
+    }
+
     fun joinByRawInput(rawInput: String) {
         val endpoint = NetworkUtils.parseJoinInput(rawInput)
         if (endpoint == null) {

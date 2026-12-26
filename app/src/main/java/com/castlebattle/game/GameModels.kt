@@ -262,6 +262,9 @@ data class MatchUiState(
 
 object NetworkConstants {
     const val PORT = 47821
+    const val DISCOVERY_PORT = 47822
+    const val DISCOVERY_QUERY = "CBT1_DISCOVER"
+    const val DISCOVERY_REPLY = "CBT1_HERE"
     const val PROTOCOL_VERSION = 1
     const val SNAPSHOT_INTERVAL_MS = 66L // ~15 snapshots per second
     const val PING_INTERVAL_MS = 1000L

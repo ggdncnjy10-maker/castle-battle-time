@@ -34,6 +34,9 @@ class HostServer(
     private var serverSocket: ServerSocket? = null
 
     @Volatile
+    private var udpDiscoverySocket: java.net.DatagramSocket? = null
+
+    @Volatile
     private var activeSocket: Socket? = null
 
     @Volatile
@@ -77,6 +80,37 @@ class HostServer(
                 running.set(false)
             }
         }, "CastleHostAccept").start()
+
+        startUdpDiscoveryResponder()
+    }
+
+    private fun startUdpDiscoveryResponder() {
+        Thread({
+            try {
+                val ds = java.net.DatagramSocket(null)
+                ds.reuseAddress = true
+                ds.broadcast = true
+                ds.bind(InetSocketAddress("0.0.0.0", NetworkConstants.DISCOVERY_PORT))
+                udpDiscoverySocket = ds
+                val buf = ByteArray(256)
+                while (running.get()) {
+                    val pkt = java.net.DatagramPacket(buf, buf.size)
+                    ds.receive(pkt)
+                    val msg = String(pkt.data, 0, pkt.length, StandardCharsets.UTF_8).trim()
+                    if (msg.startsWith(NetworkConstants.DISCOVERY_QUERY)) {
+                        val ip = NetworkUtils.detectLanIpv4Addresses().firstOrNull().orEmpty()
+                        val replyText = "${NetworkConstants.DISCOVERY_REPLY}|$ip|$port|$roomId"
+                        val replyBytes = replyText.toByteArray(StandardCharsets.UTF_8)
+                        val resp = java.net.DatagramPacket(replyBytes, replyBytes.size, pkt.address, pkt.port)
+                        try {
+                            ds.send(resp)
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }, "CastleHostDiscovery").start()
     }
 
     private fun handleClientConnection(socket: Socket) {
@@ -208,6 +242,11 @@ class HostServer(
         } catch (_: Exception) {
         }
         serverSocket = null
+        try {
+            udpDiscoverySocket?.close()
+        } catch (_: Exception) {
+        }
+        udpDiscoverySocket = null
         sendExecutor.shutdownNow()
     }
 

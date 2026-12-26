@@ -200,6 +200,7 @@ fun CastleBattleApp(
                         controller.joinErrorText.value = ""
                     },
                     onScanQr = onRequestScanQr,
+                    onAutoDiscover = { controller.autoDiscoverAndJoin() },
                     onJoin = { controller.joinByRawInput(controller.joinInputText.value) },
                     onDismiss = { controller.dismissJoinDialog() }
                 )
@@ -953,6 +954,7 @@ private fun JoinRoomDialog(
     isJoining: Boolean,
     onInputChange: (String) -> Unit,
     onScanQr: () -> Unit,
+    onAutoDiscover: () -> Unit,
     onJoin: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -977,6 +979,21 @@ private fun JoinRoomDialog(
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold
             )
+
+            Button(
+                onClick = onAutoDiscover,
+                enabled = !isJoining,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    text = "📡 بحث تلقائي عن الغرفة (Wi-Fi / نقطة اتصال)",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(vertical = 3.dp)
+                )
+            }
 
             Button(
                 onClick = onScanQr,
