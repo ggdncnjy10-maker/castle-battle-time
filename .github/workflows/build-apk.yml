@@ -1,0 +1,57 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --no-daemon
+
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Attach APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" app/build/outputs/apk/debug/app-debug.apk --clobber
+          else
+            gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk \
+              --title "معركة القلاع $TAG" \
+              --notes $'الإصدار الأول من لعبة **معركة القلاع (Castle Battle Time)** لأجهزة أندرويد.\n\n### المزايا\n- لعبة استراتيجية لحظية بالوضع الأفقي مع واجهة عربية كاملة ورسوم 2D مرسومة بالكود.\n- 4 أنواع جنود: جندي سيف، رامي سهام، فارس، وعملاق.\n- ذهب يتجدد تلقائيًا (ويتضاعف في الدقيقة الأخيرة).\n- لعب جماعي بدون إنترنت عبر Wi-Fi أو نقطة الاتصال (TCP محلي + رمز QR + رمز انضمام قصير + إدخال يدوي لـ IP).\n- المضيف هو مصدر الحقيقة (15 لقطة بالثانية) مع عد تنازلي متزامن ومعالجة انقطاع الاتصال وإعادة الاتصال التلقائي.\n- وضع لاعب واحد ضد بوت ذكي بـ 3 مستويات صعوبة.\n\n### التثبيت\nحمّل ملف `app-debug.apk` وثبّته على جهاز أندرويد (Android 7.0 فأحدث).' \
+              --latest
+          fi
